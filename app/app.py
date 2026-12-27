@@ -490,13 +490,30 @@ with st.expander(t("tips_title")):
     )
 
 # ---------- Input ----------
+# ---------- Input ----------
+def save_photo(source):
+    widget_file = st.session_state.get(source)
+    if widget_file is not None:
+        # New photo: keep a copy of it
+        st.session_state["photo"] = widget_file.getvalue()
+        st.session_state["photo_source"] = source
+    elif st.session_state.get("photo_source") == source:
+        # User removed the photo
+        st.session_state.pop("photo", None)
+        st.session_state.pop("photo_source", None)
+
+
 tab_cam, tab_up = st.tabs([f"📷 {t('tab_camera')}", f"🖼️ {t('tab_upload')}"])
 with tab_cam:
-    cam_file = st.camera_input(t("camera_label"), label_visibility="collapsed")
+    st.camera_input(t("camera_label"), label_visibility="collapsed",
+                    key="cam", on_change=save_photo, args=("cam",))
 with tab_up:
-    up_file = st.file_uploader(t("upload_label"), type=["jpg", "jpeg", "png"], label_visibility="collapsed")
+    st.file_uploader(t("upload_label"), type=["jpg", "jpeg", "png"],
+                     label_visibility="collapsed",
+                     key="up", on_change=save_photo, args=("up",))
 
-file = cam_file or up_file
+photo = st.session_state.get("photo")
+file = BytesIO(photo) if photo else None
 
 # ---------- Analysis ----------
 if file is None:
