@@ -8,7 +8,9 @@ import hashlib
 import html
 import json
 import re
+from contextlib import nullcontext
 from io import BytesIO
+from pathlib import Path
 
 import numpy as np
 import streamlit as st
@@ -20,6 +22,8 @@ from PIL import Image
 from translations import PRODUCE_ADVICE, UI
 
 st.set_page_config(page_title="Food and Crop Health Analyser", page_icon="🌿", layout="centered")
+
+ROOT = Path(__file__).resolve().parent.parent
 
 LANGUAGE_OPTIONS = {"English": "en", "हिन्दी": "hi", "मराठी": "mr"}
 st.session_state.setdefault("lang", "English")
@@ -36,15 +40,28 @@ def t(key):
 
 previous_language = st.session_state.get("lang", "English")
 fallback_language = previous_language if previous_language in LANGUAGE_OPTIONS else "English"
-with st.container(key="language-switch"):
-    selected_language = st.segmented_control(
-        t("language"),
-        list(LANGUAGE_OPTIONS),
-        format_func=lambda value: {"English": "EN", "हिन्दी": "हिन्दी", "मराठी": "मराठी"}[value],
-        selection_mode="single",
-        default=fallback_language,
-        label_visibility="collapsed",
-    )
+try:
+    language_container = st.container(key="language-switch")
+except (AttributeError, TypeError):
+    language_container = nullcontext()
+
+with language_container:
+    if hasattr(st, "segmented_control"):
+        selected_language = st.segmented_control(
+            t("language"),
+            list(LANGUAGE_OPTIONS),
+            format_func=lambda value: {"English": "EN", "हिन्दी": "हिन्दी", "मराठी": "मराठी"}[value],
+            selection_mode="single",
+            default=fallback_language,
+            label_visibility="collapsed",
+        )
+    else:
+        selected_language = st.selectbox(
+            t("language"),
+            list(LANGUAGE_OPTIONS),
+            index=list(LANGUAGE_OPTIONS).index(fallback_language),
+            label_visibility="collapsed",
+        )
 st.session_state["lang"] = (
     selected_language if selected_language is not None else fallback_language
 )
@@ -53,7 +70,7 @@ language = LANGUAGE_OPTIONS.get(st.session_state.get("lang"), "en")
 
 @st.cache_data
 def load_label_names():
-    with open("app/label_names.json", encoding="utf-8") as f:
+    with open(ROOT / "app" / "label_names.json", encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -325,16 +342,16 @@ DEBUG = False
 # ---------- Model & data ----------
 @st.cache_resource
 def load_model():
-    return tf.keras.models.load_model("models/crop_model_v2.keras")
+    return tf.keras.models.load_model(ROOT / "models" / "crop_model_v2.keras")
 
 
 @st.cache_data
 def load_labels_and_advice(language):
-    with open("models/labels_v2.txt") as f:
+    with open(ROOT / "models" / "labels_v2.txt", encoding="utf-8") as f:
         labels = f.read().splitlines()
-    with open("app/advice.json") as f:
+    with open(ROOT / "app" / "advice.json", encoding="utf-8") as f:
         english_advice = json.load(f)
-    advice_file = {"hi": "app/advice_hi.json", "mr": "app/advice_mr.json"}.get(language)
+    advice_file = {"hi": ROOT / "app" / "advice_hi.json", "mr": ROOT / "app" / "advice_mr.json"}.get(language)
     if advice_file:
         try:
             with open(advice_file, encoding="utf-8") as f:
@@ -358,8 +375,8 @@ def load_labels_and_advice(language):
 def load_v3():
     out = {}
     for n in ["router", "crop", "food"]:
-        m = tf.keras.models.load_model(f"models/v3/{n}_model.keras")
-        with open(f"models/v3/{n}_labels.txt") as f:
+        m = tf.keras.models.load_model(ROOT / "models" / "v3" / f"{n}_model.keras")
+        with open(ROOT / "models" / "v3" / f"{n}_labels.txt", encoding="utf-8") as f:
             lab = [x.strip() for x in f.read().splitlines() if x.strip()]
         out[n] = (m, lab)
     return out
@@ -597,7 +614,7 @@ else:
     col_img, col_res = st.columns([1, 1.5], gap="medium")
 
     with col_img:
-        st.image(img, width="stretch", caption=t("your_photo"))
+        st.image(img, caption=t("your_photo"))
 
     if rejected:
         with col_res:
@@ -784,6 +801,6 @@ else:
                     cam = explanation_cache[explanation_method]
                     if float(np.max(cam)) <= 1e-8:
                         st.info(t("heatmap_no_highlights"))
-                    st.image(overlay_heatmap(img, cam), width="stretch")
+                    st.image(overlay_heatmap(img, cam), use_container_width=True)
 
 st.caption(t("footer"))
