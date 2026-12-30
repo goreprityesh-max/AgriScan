@@ -1,8 +1,8 @@
-tensorflow
+tensorflow==2.20.0
 streamlit>=1.50.0
 gTTS
 pillow
-numpy
+numpy==2.1.3
 pandas
 lime==0.2.0.1
 scikit-image==0.26.0
